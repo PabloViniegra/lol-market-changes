@@ -176,7 +176,7 @@ pub fn in_list<S: AsRef<str>>(field: &str, values: &[S]) -> Result<String> {
 fn is_transient(error: &anyhow::Error) -> bool {
     error.downcast_ref::<reqwest::Error>().is_some_and(|e| {
         e.is_timeout()
-            || e.is_connect()
+            || e.is_request()
             || e.is_body()
             || e.status().is_some_and(|status| {
                 status.is_server_error() || status == reqwest::StatusCode::TOO_MANY_REQUESTS
@@ -279,6 +279,25 @@ impl Client {
 mod tests {
     use super::*;
     use serde_json::json;
+
+    #[tokio::test]
+    async fn retries_when_connection_closes_before_response() {
+        use std::io::Read;
+        use std::net::TcpListener;
+
+        let listener = TcpListener::bind("127.0.0.1:0").unwrap();
+        let url = format!("http://{}", listener.local_addr().unwrap());
+        let server = std::thread::spawn(move || {
+            let (mut socket, _) = listener.accept().unwrap();
+            socket.read_exact(&mut [0]).unwrap();
+        });
+
+        let client = reqwest::Client::builder().no_proxy().build().unwrap();
+        let error = client.post(url).send().await.unwrap_err();
+        server.join().unwrap();
+        assert!(error.is_request() && !error.is_connect());
+        assert!(is_transient(&error.into()));
+    }
 
     #[test]
     fn parses_rows_from_title_objects() {

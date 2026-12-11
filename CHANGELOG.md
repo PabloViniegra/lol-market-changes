@@ -121,6 +121,7 @@ The format is based on [Keep a Changelog](https://keepachangelog.com/en/1.1.0/),
 
 ### Fixed
 
+- Ingestor: retry Leaguepedia requests when the connection drops while sending the query or waiting for the response headers.
 - Web: data loaded before the first meta response is refreshed once meta arrives, so a cold load no longer keeps a CDN copy from before the last ingest.
 - Ingestor: a run that would soft-delete more than half of the live events in its re-fetch window (and at least 5) now fails without writing, instead of treating an empty or truncated Leaguepedia response as wiki deletions and regenerating transfer IDs. `--allow-mass-delete` overrides the check for a deliberate run.
 - Ingestor: roster changes are paged in a total order (`RosterChangeId` as the last sort key), so a row tied on date and news line can no longer fall between two 500-row pages and be soft-deleted by mistake.
