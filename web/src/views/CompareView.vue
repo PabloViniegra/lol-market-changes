@@ -362,9 +362,10 @@ const summary = computed(() => {
 
   <p class="sr-only" aria-live="polite">{{ summary }}</p>
 
-  <p v-if="!names.a || !names.b" class="text-text-muted">
-    Pick two teams to see their rosters side by side.
-  </p>
+  <div v-if="!names.a || !names.b">
+    <img src="/compare-empty.webp" alt="" width="280" height="134" class="mb-4 h-auto max-w-full" />
+    <p class="text-text-muted">Pick two teams to see their rosters side by side.</p>
+  </div>
   <template v-else>
     <template v-for="side in sides" :key="side.key">
       <QueryError
