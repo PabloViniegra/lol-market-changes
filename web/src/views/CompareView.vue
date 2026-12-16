@@ -364,10 +364,18 @@ const summary = computed(() => {
 
   <div
     v-if="!names.a || !names.b"
-    class="flex flex-col items-start gap-4 rounded-panel bg-surface p-6 md:flex-row md:items-center md:gap-8 md:px-12"
+    class="flex flex-col gap-6 rounded-panel bg-surface p-6 md:flex-row md:items-center md:gap-12 md:p-12"
   >
-    <img src="/compare-empty.webp" alt="" width="280" height="134" class="h-auto w-56 md:w-70" />
-    <p class="text-text-muted">Pick two teams to see their rosters side by side.</p>
+    <img
+      src="/compare-empty.webp"
+      alt=""
+      width="887"
+      height="417"
+      class="h-auto w-full md:w-100 lg:w-120"
+    />
+    <p class="max-w-80 type-heading-md text-text-muted">
+      Pick two teams to see their rosters side by side.
+    </p>
   </div>
   <template v-else>
     <template v-for="side in sides" :key="side.key">
