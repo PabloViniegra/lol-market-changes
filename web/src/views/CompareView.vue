@@ -6,6 +6,7 @@ import { HttpError } from "../api/client";
 import { useFeed } from "../api/feed";
 import { findTeam, searchTeams, useTeam, useTeams } from "../api/teams";
 import BoardFlap from "../components/BoardFlap.vue";
+import FlapSkeleton from "../components/FlapSkeleton.vue";
 import LeagueTag from "../components/LeagueTag.vue";
 import MoveBoard from "../components/MoveBoard.vue";
 import MoveMark from "../components/MoveMark.vue";
@@ -14,7 +15,8 @@ import QueryError from "../components/QueryError.vue";
 import RoleIcon from "../components/RoleIcon.vue";
 import RosterSkeleton from "../components/RosterSkeleton.vue";
 import TeamCombobox from "../components/TeamCombobox.vue";
-import { LEAGUES, ROLES, playerHandle, shortDate, teamCode } from "../format";
+import { useNow } from "../composables/useNow";
+import { LEAGUES, ROLES, playerHandle, relativeDay, shortDate, teamCode } from "../format";
 
 type Key = "a" | "b";
 
@@ -36,6 +38,17 @@ const fieldError = ref<FieldError | null>(null);
 const editing = ref(false);
 const changeButton = ref<HTMLButtonElement | null>(null);
 const form = ref<HTMLFormElement | null>(null);
+
+// Choosing an example removes its link; without this, focus falls back to the document start.
+const heading = ref<HTMLHeadingElement | null>(null);
+
+function focusHeading(event: MouseEvent) {
+  const newTab =
+    event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey;
+
+  if (!newTab) heading.value?.focus();
+}
+
 const dirty = computed(() => drafts.value.a !== names.value.a || drafts.value.b !== names.value.b);
 const duplicateMessage = "Both sides are the same team. Choose a different second team.";
 
@@ -250,6 +263,32 @@ const linkingRumors = computed(() => {
   });
 });
 
+const incomplete = computed(() => !names.value.a || !names.value.b);
+const now = useNow();
+const recentTransfers = useFeed({ status: "official", kind: "transfer", limit: 30 }, incomplete);
+const examplesPending = computed(() => recentTransfers.isPending.value || teams.isPending.value);
+
+const examples = computed(() => {
+  const tracked = new Set(teams.data.value?.teams.map((team) => team.name));
+  const pairs = new Set<string>();
+
+  return (recentTransfers.data.value?.items ?? [])
+    .filter((item) => {
+      const { fromTeam, toTeam } = item;
+
+      if (!fromTeam || !toTeam || !tracked.has(fromTeam) || !tracked.has(toTeam)) return false;
+
+      const pair = [fromTeam, toTeam].toSorted().join("\n");
+
+      if (pairs.has(pair)) return false;
+
+      pairs.add(pair);
+
+      return true;
+    })
+    .slice(0, 4);
+});
+
 const summary = computed(() => {
   if (!ready.value || sameTeam.value) return "";
 
@@ -261,7 +300,7 @@ const summary = computed(() => {
 
 <template>
   <div class="mb-6">
-    <h1 class="type-heading-lg">Compare rosters</h1>
+    <h1 ref="heading" tabindex="-1" class="type-heading-lg">Compare rosters</h1>
     <p class="mt-2 type-body-sm text-text-muted">
       Current rosters by role, with arrivals and departures since {{ seasonLabel }}.
     </p>
@@ -362,21 +401,72 @@ const summary = computed(() => {
 
   <p class="sr-only" aria-live="polite">{{ summary }}</p>
 
-  <div
-    v-if="!names.a || !names.b"
-    class="flex flex-col gap-6 rounded-panel bg-surface p-6 md:flex-row md:items-center md:gap-12 md:p-12"
-  >
-    <img
-      src="/compare-empty.webp"
-      alt=""
-      width="887"
-      height="417"
-      class="h-auto w-full md:w-100 lg:w-120"
-    />
-    <p class="max-w-80 type-heading-md text-text-muted">
-      Pick two teams to see their rosters side by side.
-    </p>
-  </div>
+  <section v-if="incomplete" aria-labelledby="compare-examples-heading">
+    <h2 id="compare-examples-heading" class="mb-4 type-body-md text-text-muted">
+      Pick two teams to see their rosters side by side<template
+        v-if="examplesPending || examples.length"
+        >, or start from a recent transfer</template
+      >.
+    </h2>
+    <ul
+      v-if="examplesPending"
+      class="flex flex-col gap-px overflow-hidden rounded-panel bg-line"
+      aria-busy="true"
+      aria-label="Loading recent transfers"
+    >
+      <li v-for="n in 4" :key="n" class="board-row" aria-hidden="true">
+        <span class="flex shrink-0 items-center gap-2 md:min-w-60">
+          <FlapSkeleton />
+          <span class="text-line">▸</span>
+          <FlapSkeleton />
+        </span>
+        <span class="h-5 w-32 max-w-full rounded-flap bg-surface-raised" />
+      </li>
+    </ul>
+    <ul
+      v-else-if="examples.length"
+      class="flex flex-col gap-px overflow-hidden rounded-panel bg-line"
+    >
+      <li v-for="item in examples" :key="item.id" class="relative">
+        <RouterLink
+          :to="{ query: { a: item.fromTeam, b: item.toTeam } }"
+          class="row-link board-row hover:bg-surface-raised"
+          @click="focusHeading"
+        >
+          <span class="flex shrink-0 items-center gap-2 md:min-w-60">
+            <BoardFlap
+              :code="teamCode(item.fromTeam!, item.fromShort)"
+              :logo="item.fromLogo"
+              placeholder=""
+              :team="null"
+            />
+            <span class="text-text-muted" aria-hidden="true">▸</span>
+            <BoardFlap
+              :code="teamCode(item.toTeam!, item.toShort)"
+              :logo="item.toLogo"
+              placeholder=""
+              :team="null"
+            />
+          </span>
+          <span class="min-w-0 flex-1">
+            <span class="sr-only">Compare {{ item.fromTeam }} and {{ item.toTeam }}:</span>
+            <span class="block wrap-anywhere type-board-player">
+              {{ playerHandle(item.player) }}
+            </span>
+            <span
+              class="block truncate type-body-sm text-text-muted max-md:hidden"
+              aria-hidden="true"
+            >
+              {{ item.fromTeam }} ▸ {{ item.toTeam }}
+            </span>
+          </span>
+          <time :datetime="item.date" class="type-body-sm text-text-muted tabular-nums">
+            {{ relativeDay(item.date, now) }}
+          </time>
+        </RouterLink>
+      </li>
+    </ul>
+  </section>
   <template v-else>
     <template v-for="side in sides" :key="side.key">
       <QueryError
